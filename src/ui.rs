@@ -2665,6 +2665,13 @@ mod tests {
         let cc=eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app=LiWo::new(&cc,temp.path().into(),None,Settings::default(),false,false,true);
         app.release=Some(json!({"version":"1.3.5"}));
+        if MSIX_BUILD {
+            let before=app.checking;
+            app.on_status(status_from(&json!({"state":"online","published":{"launcher":"99.0.0","pack":"1.3.5"}})),&ctx);
+            assert_eq!(app.checking,before);
+            assert!(!app.patch_check && app.patch.is_none());
+            return;
+        }
         for pubdata in [Value::Null,json!({"launcher":VERSION,"pack":"1.3.5"})] {
             app.on_status(status_from(&json!({"state":"online","published":pubdata})),&ctx);
             assert!(!app.checking && !app.patch_check && !app.has_update());
@@ -2699,6 +2706,11 @@ mod tests {
             egui::Shape::Text(t) if t.galley.job.text.contains(label)=>Some(t.pos+t.galley.rect.center().to_vec2()),
             _=>None,
         }).unwrap_or_else(||panic!("Missing {label}"));
+        if MSIX_BUILD {
+            assert!(!out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text.contains("1.4.56") || t.galley.job.text=="Обновить")));
+            assert!(!app.restarting && !app.update_staging);
+            return;
+        }
         locate("1.4.56"); locate("1.3.6"); locate("закройте Minecraft");
         let pos=locate("Обновить");
         for pressed in [true,false] {
@@ -2816,6 +2828,12 @@ mod tests {
         assert!(std::fs::read_to_string(&file).unwrap().contains("renderDistance:23"));
         click("Быстрая загрузка моделей");
         click("Отмена");
+        if MSIX_BUILD {
+            let out=frame(vec![]);
+            assert!(!out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text.contains("LiWo Performance 0.3.0"))));
+            assert!(!Settings::read(temp.path()).performance_030);
+            return;
+        }
         click("LiWo Performance 0.3.0");
         click("Отмена");
         assert!(!Settings::read(temp.path()).performance_030);
@@ -2861,7 +2879,7 @@ mod tests {
         assert!(locate("Проверка карты").x>locate("Папка сборки").x);
         assert!(locate("Проверка карты").x<locate("0/60").x);
         assert!(locate("Проверка карты").y<80.);
-        assert!(locate("Последние правки").x > locate("Вход в игру").x);
+        assert!(locate("Последние правки").x > locate(if MSIX_BUILD {"Играть через Minecraft Launcher"} else {"Вход в игру"}).x);
         for label in ["Папка сборки","Настройки","Главная"] { assert!(locate(label).x < 1160.); }
         for (label,expected) in [("Все обновления →",Page::Releases),("Правила",Page::Rules),
             ("Ссылки",Page::Links),("Главная",Page::Home),("Обновления",Page::Releases)] {
