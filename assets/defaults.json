@@ -1,0 +1,23 @@
+{
+  "repository": "Leshy152/States-Server-minecraft-Public",
+  "feed": "https://github.com/Leshy152/States-Server-minecraft-Public/releases/latest/download/states-update.json",
+  "launcher_feed": "https://glg-studio.com/liwo-updates/states-rust.json",
+  "status_port": 24454,
+  "server": "liwo.glg-studio.com:25565",
+  "discord": "https://discord.gg/SRnPZ3AAre",
+  "bootstrap": {
+    "schema": 1,
+    "package": "states-client.zip",
+    "version": "1.3.5",
+    "minecraft": "1.21.1",
+    "neoforge": "21.1.266",
+    "sha256": "186f67f5bce31cb66c8bd826615e49af1eb286d427d4a1e550d2df7b1fda43e8",
+    "size": 675840798,
+    "url": "https://github.com/Leshy152/States-Server-minecraft-Public/releases/download/client-v1.3.5/states-client.zip",
+    "discord": "https://discord.gg/SRnPZ3AAre",
+    "server": "liwo.glg-studio.com:25565",
+    "notes": "Времена года, смена скина через F8, новые облики гвардейцев и бродяг. В Create добавлены Aeronautics, Blocks & Bogies, Threaded Trains, Interiors, Big Cannons и Radars. У радаров уменьшена область поиска, а снаряды и дым больше не подгружают чанки.",
+    "layout": "linked-legacy"
+  }
+}
+

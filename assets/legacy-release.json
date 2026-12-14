@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "kind": "liwo-rust-exe",
+  "version": "1.4.33",
+  "size": 16232960,
+  "url": "https://github.com/Leshy152/States-Server-minecraft-Public/releases/download/states-launcher-channel/LiWo-Rust-1.4.33.exe",
+  "sha256": "29e27e7bc41602faa8b2554567244365e2c63c5056e4be1d4611a2489fdc4164",
+  "notes": "Исправлена зависшая проверка обновлений. При недоступном сервере можно повторить проверку. Повторный запуск открывает уже работающее окно LiWo.",
+  "signature": "GF7ijArOcY7C3j0l+2jiHpDTYm9noHOkBSQhi3tMMlFLSxmOatLOgWt4/1tQG2JGau7H6Pi7AtP/UVw1edkuAQ=="
+}

@@ -1,0 +1,9 @@
+/assets/auth-certificate.pem
+/target/
+*.pfx
+*.key
+*.token
+.env*
+*.exe
+*.jar
+*.msix

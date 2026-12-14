@@ -1,0 +1,160 @@
+{
+  "Основное": [
+    {
+      "command": "/states",
+      "description": "Краткая справка по моду States."
+    },
+    {
+      "command": "/states ui",
+      "description": "Открыть меню государств. Также доступно по F8."
+    },
+    {
+      "command": "/states ui inbox",
+      "description": "Посмотреть приглашения и другие входящие."
+    },
+    {
+      "command": "/states list",
+      "description": "Показать государства и города."
+    },
+    {
+      "command": "/states here",
+      "description": "Узнать, кому принадлежит территория под ногами."
+    },
+    {
+      "command": "/list",
+      "description": "Посмотреть игроков онлайн."
+    },
+    {
+      "command": "/msg <ник> <сообщение>",
+      "description": "Отправить личное сообщение."
+    },
+    {
+      "command": "/help",
+      "description": "Показать доступные команды Minecraft."
+    }
+  ],
+  "Государства": [
+    {
+      "command": "/states group",
+      "description": "Показать состав, права участников и лимит мест."
+    },
+    {
+      "command": "/states group create <id> <название>",
+      "description": "Основать государство. Используй латиницу для ID."
+    },
+    {
+      "command": "/states group invite <ник>",
+      "description": "Пригласить игрока при наличии права набора."
+    },
+    {
+      "command": "/states group join <id>",
+      "description": "Вступить в государство по приглашению."
+    },
+    {
+      "command": "/states group leave",
+      "description": "Покинуть государство."
+    },
+    {
+      "command": "/states group kick <ник>",
+      "description": "Исключить участника при наличии нужного права."
+    },
+    {
+      "command": "/states group right <ник> <право> <true|false>",
+      "description": "Выдать или снять право. Например, build отвечает за строительство."
+    },
+    {
+      "command": "/states group rename <название>",
+      "description": "Переименовать своё государство."
+    },
+    {
+      "command": "/states group color <RRGGBB>",
+      "description": "Изменить цвет территории на JourneyMap."
+    },
+    {
+      "command": "/states group tag <тег>",
+      "description": "Установить тег перед ником. До шести символов."
+    },
+    {
+      "command": "/states group disband confirm",
+      "description": "Расформировать государство. Доступно только главе."
+    }
+  ],
+  "Города": [
+    {
+      "command": "/states city info <город>",
+      "description": "Посмотреть сведения о городе. Укажи его ID, например c1."
+    },
+    {
+      "command": "/states city rename <город> <название>",
+      "description": "Переименовать свой город при наличии права policy."
+    }
+  ],
+  "Дипломатия": [
+    {
+      "command": "/states alliance offer <id>",
+      "description": "Предложить союз государству."
+    },
+    {
+      "command": "/states alliance accept <id>",
+      "description": "Принять предложение о союзе."
+    },
+    {
+      "command": "/states alliance break <id>",
+      "description": "Расторгнуть союз."
+    },
+    {
+      "command": "/states war",
+      "description": "Показать войны, стороны и статус подготовки."
+    },
+    {
+      "command": "/states war declare <id>",
+      "description": "Объявить войну государству."
+    },
+    {
+      "command": "/states war join <война> <сторона>",
+      "description": "Вступить в войну за указанное государство."
+    },
+    {
+      "command": "/states war peace <война> <id>",
+      "description": "Предложить отдельный мир."
+    },
+    {
+      "command": "/states war peace <война> <id> accept",
+      "description": "Принять предложение о мире."
+    },
+    {
+      "command": "/states group surrender leave",
+      "description": "Сохранить своё государство после поражения."
+    },
+    {
+      "command": "/states group surrender join confirm",
+      "description": "Расформировать своё государство после поражения и подать заявки победителю."
+    },
+    {
+      "command": "/states group accept <ник>",
+      "description": "Принять заявку игрока после капитуляции его государства."
+    }
+  ],
+  "Аккаунт": [
+    {
+      "command": "/register <пароль>",
+      "description": "Создать аккаунт при ручном входе через Minecraft."
+    },
+    {
+      "command": "/login <пароль>",
+      "description": "Войти в существующий аккаунт через Minecraft."
+    },
+    {
+      "command": "/changepassword <старый> <новый>",
+      "description": "Сменить пароль после входа."
+    },
+    {
+      "command": "/directauth confirm",
+      "description": "Подтвердить смену пароля, когда об этом попросит сервер."
+    },
+    {
+      "command": "/logout",
+      "description": "Завершить сеанс и выйти с сервера."
+    }
+  ]
+}

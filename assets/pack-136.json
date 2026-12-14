@@ -1,0 +1,20 @@
+{
+  "delta": {
+    "from": "186f67f5bce31cb66c8bd826615e49af1eb286d427d4a1e550d2df7b1fda43e8",
+    "sha256": "3cbf4b6f6f8eb4dbc0e406431648d4c13f296a30eeb155779e61dddf76adac35",
+    "size": 426508
+  },
+  "discord": "https://discord.gg/SRnPZ3AAre",
+  "layout": "linked-legacy",
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.266",
+  "notes": "Оптимизирована отрисовка предметов на конвейерах Create. Дальше пяти блоков каждая стопка видна одной моделью. Количество предметов и скорость лент сохраняются. Повторные проверки механизмов распределены по тикам.",
+  "package": "states-client.zip",
+  "schema": 1,
+  "server": "liwo.glg-studio.com:25565",
+  "sha256": "3a613d37c40188e85bfeead8c0a54857424800eb2b398632ba9fe07f6c65a67d",
+  "size": 675843792,
+  "url": "https://github.com/Leshy152/States-Server-minecraft-Public/releases/download/client-v1.3.6/states-client.zip",
+  "version": "1.3.6",
+  "signature": "k8HkaW05evlFsHdS87lMT93EykhCti5MV8TC8+4qNSw+6qFPTNLp5EgMMoyt9R6u6RFcgheSJHk1GtS53qIuDA=="
+}

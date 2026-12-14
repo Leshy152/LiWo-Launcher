@@ -1,0 +1,28 @@
+name: Windows source build
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare toolchain and public certificate
+        shell: pwsh
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          $rc=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$rc) {throw "Missing Windows SDK"}
+          $rc.DirectoryName >> $env:GITHUB_PATH
+          python prepare.py
+      - run: cargo test --locked --release
+      - run: ./build-windows.ps1
+      - name: Check version resources
+        run: |
+          foreach ($name in 'liwo.exe','liwo-updater.exe') {
+            if ((Get-Item "target/release/$name").VersionInfo.ProductName -ne 'LiWo Launcher') { throw 'Missing product metadata' }
+          }
+

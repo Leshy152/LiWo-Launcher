@@ -1,0 +1,46 @@
+[package]
+name = "liwo"
+version = "1.4.64"
+default-run = "liwo"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/Leshy152/LiWo-Launcher"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = "0.4"
+ed25519-dalek = "2"
+eframe = { version = "0.31", default-features = false, features = ["default_fonts","glow"] }
+fastnbt = "2.6.3"
+fs2 = "0.4"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png","ico","jpeg"] }
+mc-launcher-core = "=0.1.2"
+native-tls = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking","native-tls","json"] }
+raw-window-handle = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+tempfile = "3"
+tokio = {version="1",features=["rt-multi-thread","net","time","io-util","sync","macros"]}
+tokio-native-tls = "0.3"
+uuid = {version="1",features=["v4","v3"]}
+zeroize = "1"
+windows = {version="0.48",features=["Win32_Foundation","Win32_Graphics_Dwm","Win32_Graphics_Gdi","Win32_System_Com","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_UI_WindowsAndMessaging","Win32_Storage_FileSystem"]}
+zip = {version="2",default-features=false,features=["deflate"]}
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["x11","wayland"] }
+[build-dependencies]
+sha2 = "0.10"
+
+[profile.release]
+strip = true
+
+
+[features]
+cross-preview=[]
+preview-capture=["cross-preview"]
