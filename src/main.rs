@@ -2,6 +2,7 @@
 mod art;
 mod auth;
 mod game;
+mod official;
 mod graphics;
 mod performance;
 mod links;
@@ -102,7 +103,7 @@ fn run() -> Result<()> {
         None => default_profile(&local, exe_is_preview),
     };
     fs::create_dir_all(&original_root)?;
-    let root = paths::compatible_path(&original_root)?;
+    let root = if common::MSIX_BUILD { original_root } else { paths::compatible_path(&original_root)? };
     let canonical = fs::canonicalize(&root)?;
     let is_default = |preview| {
         fs::canonicalize(default_profile(&local, preview)).is_ok_and(|path| path == canonical)

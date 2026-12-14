@@ -25,3 +25,11 @@ LiWo launcher and updater source in this repository is available under [GPL-3.0-
 ## Для игроков
 
 Обычные загрузки доступны на [сайте проекта](https://glg-studio.com/launcher). Для удаления профиля используйте настройки лаунчера. Перед удалением сохраните личные миры и снимки экрана. Удаление приложения Store может удалить данные его локального профиля. Не публикуйте пароли, ключи или полные журналы в Issues.
+
+## Microsoft Store edition (Windows x64)
+
+After preparing the source as above, set `$env:LIWO_MSIX_BUILD='1'` in PowerShell and build with `cargo build --locked --release --bin liwo`. This edition manages a separate modpack folder. App updates are handled by the Store. It does not launch Java directly or receive Microsoft credentials. The official Minecraft Launcher handles game sign-in and entitlement. LiWo does not enforce server-side ownership.
+
+1. Install Minecraft Launcher, sign in with an account licensed for Java Edition, launch vanilla 1.21.1 once and close both the game and launcher.
+2. Install NeoForge 21.1.266 (Install client, Java 21). Download the pack in LiWo and copy its game directory using the home screen button.
+3. In Minecraft Launcher create an installation named LiWo, select neoforge-21.1.266 and paste that directory. Select LiWo and play. Back up personal saves before removing the Store app.

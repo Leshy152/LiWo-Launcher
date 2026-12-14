@@ -3,7 +3,7 @@ use crate::{
 };
 use chrono::{Datelike, Local};
 use eframe::egui::{self, Align, Color32, Context, Frame, Layout, Margin, RichText, Ui, Vec2};
-use liwo::game_setup;
+
 use serde_json::{json, Value};
 use settings::{Lights, Settings};
 use std::{
@@ -445,6 +445,7 @@ impl LiWo {
         history["launcher"]["1.4.36"] = json!({"notes":"Доработаны зимний баннер, заголовок Windows, команды и ползунки. У гирлянды шесть режимов. Снижена нагрузка от перерисовки и обращения к диску."});
         history["launcher"]["1.4.37"] = json!({"notes":"Исправлена подготовка пути к NeoForge. Известная конфликтующая версия MoreCulling отключается до запуска и не возвращается при восстановлении сборки. В диагностике указывается причина сбоя."});
         history["launcher"]["1.4.38"] = json!({"notes":"Режим гирлянды выбирается в выпадающем списке. В режиме «По очереди» соседние лампы плавно меняются яркостью. В настройках снега и гирлянды виден ползунок интенсивности."});
+        if MSIX_BUILD {history["launcher"]["1.4.65"]=json!({"notes":"LiWo проверяет сборку и открывает официальный Minecraft Launcher. При первом запуске создайте установку LiWo по инструкции на главной."});}
         history["launcher"]["1.4.64"]=json!({"notes":"Проверка цифровой подписи сборки и модов перед запуском. Если добавлен сторонний JAR, перенесите его из папки mods."});
         history["launcher"]["1.4.63"]=json!({"notes":"Единый интерфейс для Windows, Linux и macOS. В Windows сохранено обновление через LiWoUpdater."});
         history["launcher"]["1.4.39"] = json!({"notes":"Значки окна и ярлыки Windows следуют за оформлением. 1 марта лаунчер возвращается в современную тему и перезапускается после текущих операций. Салют запускается в новогоднюю ночь и при первом открытии 1 января."});
@@ -1027,10 +1028,8 @@ impl LiWo {
                     limit,
                     &mut |s, f| p(s, f),
                 )?;
-                if MSIX_BUILD && first {
-                    game_setup::prepare_runtime(&root, false, &mut |message, fraction| {
-                        p(message, fraction)
-                    })?;
+                if MSIX_BUILD {
+                    crate::official::prepare(&root,None,&mut |message,fraction|p(message,fraction))?;
                 } else if fresh || first {
                     game::repair(&root, p)?;
                 }
@@ -1043,6 +1042,15 @@ impl LiWo {
             if let Some(manifest) = self.next.clone() {
                 self.install(ctx, manifest, None, false);
             }
+            return;
+        }
+        if MSIX_BUILD {
+            if self.release.is_none() { self.check_pack(ctx); return; }
+            let fast=self.prefs.fast_models;
+            self.job(ctx,"Проверяю сборку",move |root,p|{
+                crate::official::prepare(&root,fast,&mut |s,f|p(s,f))?;
+                crate::official::open()
+            });
             return;
         }
         if !self.managed_update && self.has_update() {
@@ -1223,20 +1231,32 @@ impl LiWo {
         card(ui, 16, |ui| {
             ui.set_min_width(ui.available_width());
             ui.set_min_height(340.);
-            if MSIX_BUILD && self.can_install() {
-                ui.heading(heading("Сборка Minecraft", 24.));
-                ui.add_space(12.);
-                ui.label("LiWo подготовит сборку, Minecraft 1.21.1, NeoForge и Java 21 для игры на сервере.");
-                ui.add_space(12.);
-                let title = if self.release.is_some() {
-                    "Обновить сборку"
-                } else {
-                    "Скачать сборку"
-                };
-                let button = egui::Button::new(RichText::new(title).color(BG)).fill(ACCENT);
-                if ui.add_enabled(!self.active, button).clicked() {
-                    self.start(ui.ctx());
+            if MSIX_BUILD {
+                ui.heading(heading("Играть через Minecraft Launcher", 21.));
+                ui.add_space(7.);
+                ui.label("Нужна лицензия Minecraft: Java Edition. Вход в Microsoft и запуск игры — только в официальном лаунчере.");
+                ui.add_space(8.);
+                ui.horizontal_wrapped(|ui|{
+                    if ui.link("Minecraft Launcher").clicked(){external(ui,"https://www.minecraft.net/download");}
+                    ui.label("·");
+                    if ui.link("Установщик NeoForge 21.1.266").clicked(){external(ui,"https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.266/neoforge-21.1.266-installer.jar");}
+                });
+                ui.add_space(8.);
+                ui.label("1. Войдите в Minecraft Launcher. Запустите Java Edition 1.21.1 один раз и закройте игру и лаунчер.");
+                ui.label("2. Установите NeoForge через Install client (нужна Java 21). Скачайте сборку LiWo.");
+                ui.label("3. В Minecraft Launcher откройте «Установки» → «Новая установка». Назовите её LiWo, выберите neoforge-21.1.266 и вставьте папку игры.");
+                ui.add_space(8.);
+                if ui.button("Скопировать папку игры").clicked(){
+                    ui.ctx().copy_text(self.root.join("game").display().to_string());
+                    self.footer="Путь скопирован. Вставьте его в поле папки игры в установке LiWo.".into();
                 }
+                ui.label("Выберите LiWo → «Играть» → «Сетевая игра» → Light of the World.");
+                ui.add_space(8.);
+                let title=if self.can_install(){
+                    if self.release.is_some(){"Обновить сборку"}else{"Скачать сборку"}
+                }else if self.release.is_none(){"Проверить сборку"}else{"Проверить и открыть Minecraft Launcher"};
+                let button=egui::Button::new(RichText::new(title).color(BG)).fill(ACCENT);
+                if ui.add_enabled(!self.active,button).clicked(){self.start(ui.ctx());}
                 return;
             }
             ui.heading(heading("Вход в игру", 24.));
@@ -1779,6 +1799,9 @@ impl LiWo {
                         card(ui, 16, |ui| {
                             ui.set_min_width(ui.available_width());
                             ui.set_min_height(158.);
+                            if MSIX_BUILD {
+                                ui.label("Оперативная память и параметры Java задаются в Minecraft Launcher в настройках установки LiWo.");
+                            } else {
                             ui.label(heading("Память Minecraft, ГБ", 18.));
                             let cap = self.memory_cap;
                             ui.horizontal(|ui| {
@@ -1806,6 +1829,7 @@ impl LiWo {
                             #[cfg(windows)] ui.checkbox(&mut self.prefs.high_priority,"Высокий приоритет Minecraft")
                                 .on_hover_text("Применится при следующем запуске игры. Если другим программам не хватает процессора, снимите галочку для обычного приоритета.");
                             ui.add_space(6.);
+                            }
                             ui.separator();
                             ui.horizontal(|ui| {
                                 ui.label("Лимит загрузки, МБ/с");
@@ -1823,7 +1847,7 @@ impl LiWo {
                             ui.set_min_width(ui.available_width());
                             ui.set_min_height(99.);
                             ui.label(heading("Уведомления об обновлениях", 18.));
-                            ui.checkbox(&mut self.prefs.notify_launcher_updates, "Лаунчер");
+                            if !MSIX_BUILD {ui.checkbox(&mut self.prefs.notify_launcher_updates, "Лаунчер");}
                             ui.add_space(5.);
                             ui.checkbox(&mut self.prefs.notify_modpack_updates, "Сборка модов");
                         });
@@ -1938,7 +1962,7 @@ impl LiWo {
                         card(ui, 16, |ui| {
                             ui.set_min_width(ui.available_width());
                             ui.label(heading("Восстановление", 19.));
-                            if ui
+                            if !MSIX_BUILD && ui
                                 .add_enabled(
                                     !self.active && self.release.is_some(),
                                     egui::Button::new("Восстановить файлы Minecraft"),
@@ -1953,7 +1977,7 @@ impl LiWo {
                             }
                             for (title, action, enabled) in [
                                 (
-                                    "Переустановить сборку и Minecraft",
+                                    if MSIX_BUILD {"Переустановить сборку"} else {"Переустановить сборку и Minecraft"},
                                     Confirm::Reinstall,
                                     self.next.is_some(),
                                 ),
@@ -1999,6 +2023,7 @@ impl LiWo {
                         card(ui, 16, |ui| {
                             ui.set_min_width(ui.available_width());
                             ui.label(heading("Загрузка мира и моделей", 19.));
+                            if !MSIX_BUILD {
                             let mut perf = self.prefs.performance_030;
                             if ui.add_enabled(idle,egui::Checkbox::new(&mut perf,"LiWo Performance 0.3.0")).changed(){
                                 if perf { self.confirm=Some(Confirm::Performance); }
@@ -2008,6 +2033,7 @@ impl LiWo {
                             ui.add_space(6.);
                             ui.separator();
                             ui.add_space(6.);
+                            }
                             let mut fast = self.prefs.fast_models.unwrap_or(false);
                             if ui.add_enabled(idle,egui::Checkbox::new(&mut fast, "Быстрая загрузка моделей"))
                                 .on_hover_text("Экспериментальная функция ModernFix. Модели загружаются по мере необходимости. Если пропадают текстуры, отключите и перезапустите игру.")

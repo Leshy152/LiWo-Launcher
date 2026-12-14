@@ -1,6 +1,6 @@
 [package]
 name = "liwo"
-version = "1.4.64"
+version = "1.4.65"
 default-run = "liwo"
 edition = "2021"
 publish = false

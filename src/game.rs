@@ -184,6 +184,7 @@ pub fn play(
     progress: impl FnMut(&str, f32) -> Result<()>,
     stop: &AtomicBool,
 ) -> Result<()> {
+    anyhow::ensure!(!liwo::common::MSIX_BUILD, "Use Minecraft Launcher");
     let mut report = crate::report::Recorder::new(root, login.ram);
     let result = crate::performance::restore(root).and_then(|_| {
         let run = play_inner(root, login, progress, &mut report, stop);
