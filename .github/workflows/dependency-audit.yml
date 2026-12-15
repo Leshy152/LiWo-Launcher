@@ -1,0 +1,29 @@
+name: Rust dependency audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 6 * * 1'
+  push:
+    branches: [main]
+    paths: ['Cargo.lock', 'Cargo.toml', 'vendor/**', '.github/workflows/dependency-audit.yml']
+  pull_request:
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'vendor/**'
+      - '.github/workflows/dependency-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Install pinned cargo-audit before checking out project code
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check registry dependencies against RustSec
+        working-directory: ${{ runner.temp }}
+        run: cargo audit --file "$GITHUB_WORKSPACE/Cargo.lock"
