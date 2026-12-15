@@ -252,7 +252,10 @@ pub fn run(
             .launcher
             .unwrap_or_else(|| Err(anyhow::anyhow!("Не удалось проверить выпуск LiWo")));
         match update
-            .and_then(|offer| find_update(&directory, &available, offer, local_only, &mut progress))
+            .and_then(|offer| {
+                updater::accept_offer(profile, &offer)?;
+                find_update(&directory, &available, offer, local_only, &mut progress)
+            })
         {
             Ok(update) => update,
             Err(error) => {

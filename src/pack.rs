@@ -350,7 +350,7 @@ fn install_verified(
     let mut prefixes = BTreeSet::new();
     if legacy {
         for name in zip.file_names() {
-            if let Some((p, rest)) = name.rsplit_once("mods/") {
+            if let Some((p, rest)) = name?.rsplit_once("mods/") {
                 if rest.ends_with(".jar") && !rest.contains('/') {
                     prefixes.insert(p.to_owned());
                 }
@@ -369,7 +369,7 @@ fn install_verified(
     let count = zip.len();
     for index in 0..count {
         let mut item = zip.by_index(index)?;
-        let Some(name) = item.name().strip_prefix(prefix).map(str::to_owned) else {
+        let Some(name) = item.name()?.strip_prefix(prefix).map(str::to_owned) else {
             continue;
         };
         if item.is_dir() {
