@@ -65,6 +65,38 @@ fn target(root: &Path, m: &Value) -> PathBuf {
         .join(m["version"].as_str().unwrap())
         .join("LiWo.exe")
 }
+
+// Applies to incoming offers only. Local recovery after a failed launch stays available.
+pub(crate) fn accept_offer(root: &Path, offer: &Value) -> Result<()> {
+    accept_using(root, offer, verify)
+}
+fn accept_using(root: &Path, offer: &Value, validate: impl Fn(Value) -> Result<Value>) -> Result<()> {
+    let offer = validate(offer.clone())?;
+    let next = version(offer["version"].as_str().context("Версия выпуска")?)?;
+    ensure!(next >= version(VERSION)?, "Предложена устаревшая версия LiWo");
+    let dir = root.join("rust-rebuilt-updates");
+    crate::pack::ensure_plain(&dir)?;
+    fs::create_dir_all(&dir)?;
+    let lock_path = dir.join("offer.lock");
+    crate::pack::ensure_plain(&lock_path)?;
+    let lock = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock_path)?;
+    fs2::FileExt::lock_exclusive(&lock)?;
+    let stamp = dir.join("highest-signed.json");
+    let mut known = false;
+    for path in [&stamp, &dir.join("active.json")] {
+        crate::pack::ensure_plain(path)?;
+        if !path.try_exists()? { continue; }
+        let old = validate(read(path)?)?;
+        let prior = version(old["version"].as_str().context("Сохранённая версия")?)?;
+        ensure!(next >= prior, "Получен более старый выпуск LiWo. Проверьте канал обновлений.");
+        if next == prior {
+            ensure!(old["sha256"] == offer["sha256"], "Контрольная сумма той же версии изменилась");
+            known |= path == &stamp;
+        }
+    }
+    if !known { save(&stamp, &offer)?; }
+    Ok(())
+}
 pub fn published() -> Result<(Value,Value)> {
     json_with_timeout(client()?.get("https://glg-studio.com/liwo-status.php?releases=1"),6)
         .and_then(validate_publication)
@@ -98,11 +130,12 @@ pub fn check(root: &Path) -> Result<Option<Value>> {
     pending(root,latest_manifest()?)
 }
 pub fn pending(root:&Path, manifest:Value)->Result<Option<Value>> {
-    if version(manifest["version"].as_str().unwrap())? <= version(VERSION)?
+    if version(manifest["version"].as_str().context("Версия LiWo")?)? <= version(VERSION)?
         || target(root, &manifest).with_extension("failed").exists()
     {
         return Ok(None);
     }
+    accept_offer(root, &manifest)?;
     Ok(Some(manifest))
 }
 pub(crate) fn fetch_launcher(
@@ -129,6 +162,7 @@ pub fn stage(
     progress: &mut dyn FnMut(&str, f32) -> Result<()>,
 ) -> Result<()> {
     let manifest = verify(manifest.clone())?;
+    accept_offer(root, &manifest)?;
     let dest = target(root, &manifest);
     fetch_launcher(&dest, &manifest, progress)?;
     save(&root.join("rust-rebuilt-updates/pending.json"), &manifest)
@@ -154,6 +188,7 @@ pub fn reinstall(
         return Ok(output);
     }
     let manifest = latest_manifest()?;
+    accept_offer(root, &manifest)?;
     ensure!(
         version(manifest["version"].as_str().unwrap())? >= version(VERSION)?,
         "На канале нет подписанного выпуска этой или более новой версии"
@@ -192,6 +227,12 @@ fn redirect_using(root: &Path, check: impl Fn(Value) -> Result<Value>) -> Result
         let v = m["version"].as_str().unwrap();
         if version(v)? <= version(VERSION)? {
             continue;
+        }
+        if name == "pending.json" {
+            if let Err(err) = accept_using(root, &m, &check) {
+                problem = Some(err);
+                continue;
+            }
         }
         let exe = target(root, &m);
         if exe.with_extension("failed").exists() {
@@ -240,6 +281,35 @@ fn redirect_using(root: &Path, check: impl Fn(Value) -> Result<Value>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reject_signed_downgrade_and_version_replacement() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let key = SigningKey::from_bytes(&[57; 32]);
+        let check = |mut m: Value| {
+            verify_using(&mut m, &key.verifying_key())?;
+            Ok(m)
+        };
+        let issue = |v: &str, digit: &str| {
+            let mut m = serde_json::json!({"schema":1,"kind":"liwo-rust-exe","version":v,"size":70000,
+                "url":format!("{CHANNEL}LiWo-Rust-{v}.exe"),"sha256":digit.repeat(64),"notes":"test"});
+            let sig = key.sign(canonical(&m).unwrap().as_bytes());
+            m["signature"] = STANDARD.encode(sig.to_bytes()).into();
+            m
+        };
+        let a = issue("98.1.0","a");
+        let b = issue("98.2.0","b");
+        let mut fake = issue("98.9.0","c");
+        fake["size"] = 71000.into();
+        assert!(accept_using(root,&fake,check).is_err());
+        accept_using(root,&a,check).unwrap();
+        accept_using(root,&b,check).unwrap();
+        assert!(accept_using(root,&a,check).is_err());
+        assert!(accept_using(root,&issue("98.2.0","d"),check).is_err());
+        accept_using(root,&b,check).unwrap();
+        assert_eq!(read(&root.join("rust-rebuilt-updates/highest-signed.json")).unwrap(),b);
+    }
     #[test]
     fn publisher_signature() {
         let m: Value =

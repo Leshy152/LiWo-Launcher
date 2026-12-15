@@ -14,7 +14,7 @@ fn entries(path:&Path)->Result<Vec<(u64,u64,String)>>{
         if f.compressed_size()<1024 {continue;}
         let mut digest=Sha256::new();
         std::io::copy(&mut f,&mut digest)?;
-        out.push((f.data_start(),f.compressed_size(),hex::encode(digest.finalize())));
+        out.push((f.data_start().context("Не найдено начало данных ZIP")?,f.compressed_size(),hex::encode(digest.finalize())));
     }
     out.sort_unstable();
     Ok(out)

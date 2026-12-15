@@ -204,7 +204,7 @@ pub fn jar_ids(jar: &Path) -> Option<HashSet<String>> {
     let mut archive = ZipArchive::new(fs::File::open(jar).ok()?).ok()?;
     let name = ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"]
         .into_iter()
-        .find(|name| archive.file_names().any(|entry| entry == *name))?;
+        .find(|name| archive.file_names().any(|entry| entry.is_ok_and(|path| path == *name)))?;
     let mut text = String::new();
     archive
         .by_name(name)
