@@ -39,7 +39,7 @@ pub(crate) fn release_json_asset(release: &Value, name: &str) -> Result<Value> {
 pub fn client() -> Result<Client> {
     Ok(Client::builder()
         .https_only(true)
-        .connect_timeout(Duration::from_secs(8))
+        .connect_timeout(Duration::from_secs(18))
         .timeout(Duration::from_secs(1800))
         .user_agent(concat!("LiWo/", env!("CARGO_PKG_VERSION")))
         .build()?)
@@ -150,7 +150,7 @@ pub(crate) fn download_with_accept(
     let _transfer=crate::session::time(if path.extension().is_some_and(|s|s.eq_ignore_ascii_case("exe")){crate::session::Stage::Launcher}else{crate::session::Stage::Pack});
     let vds=url.starts_with(CHANNEL);
     for delay in [0, 1, 3] {
-        if vds && delay>0 {break;}
+        if vds && delay > 1 { break; }
         let mut count = fs::metadata(&partial).map(|m| m.len()).unwrap_or(0);
         if count >= size {
             if count == size && hash(&partial)? == sha {

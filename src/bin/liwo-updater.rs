@@ -374,7 +374,12 @@ impl App {
                     self.relocate_to = None;
                     self.installed = game_setup::installed_for_play(&self.profile);
                 }
-                Event::Progress(Progress::Checking) => {}
+                Event::Progress(Progress::Checking) => {
+                    if !self.local_only.load(Ordering::Relaxed) {
+                        self.message = "Проверяю лаунчер и сборку…".into();
+                        self.progress = None;
+                    }
+                }
                 Event::Progress(Progress::Downloading { version, fraction }) => {
                     if !self.local_only.load(Ordering::Relaxed) {
                         self.message = version;

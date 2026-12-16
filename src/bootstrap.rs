@@ -242,9 +242,7 @@ pub fn run(
     available.sort_by_key(|candidate| std::cmp::Reverse(common::version(&candidate.version).ok()));
 
     progress(Progress::Checking);
-    let requested=std::env::args_os().any(|arg|arg=="--check-published");
-    let ready=!available.is_empty() && game_setup::installed_for_play(profile);
-    let offers=if requested || !ready {check_offers(local_only)} else {Offers::default()};
+    let offers = check_offers(local_only);
     let update = if offers.launcher.is_none() || local_only.load(Ordering::Relaxed) {
         None
     } else {
@@ -304,10 +302,29 @@ pub fn run(
                 installed_updater.is_some(),
             )),
             accepts_ready_file,
+            local_only.load(Ordering::Relaxed),
             READY_TIMEOUT,
         )?;
         Ok(())
     })
+}
+
+/// Use the same content-addressed cache as LiWoUpdater, including older installations.
+/// Only the updater activates the executable and records the fallback version.
+pub fn prefetch(profile: &Path, manifest: &Value,
+                progress: &mut dyn FnMut(&str, f32) -> Result<()>) -> Result<()> {
+    let offer = updater::verify(manifest.clone())?;
+    updater::accept_offer(profile, &offer)?;
+    let directory = profile.join("standalone-updater");
+    create_plain_directory(&directory)?;
+    create_plain_directory(&directory.join("releases"))?;
+    let candidate = Candidate::resolve(Release::Published(offer.clone()), &directory, None)?;
+    ensure!(!candidate.marker().exists(), "Эта версия LiWo ранее не запустилась");
+    create_plain_directory(candidate.executable.parent().unwrap())?;
+    crate::pack::ensure_plain(&candidate.executable)?;
+    updater::fetch_launcher(&candidate.executable, &offer, progress)?;
+    ensure!(candidate.available(), "Не удалось проверить скачанный лаунчер");
+    Ok(())
 }
 
 fn find_update(
@@ -404,6 +421,7 @@ fn launch(
     executable: &Path,
     updater_entry: Option<(&Path, bool)>,
     ready_file: bool,
+    skipped: bool,
     timeout: Duration,
 ) -> Result<Child> {
     let ready = directory.join(format!("{}.ready", uuid::Uuid::new_v4()));
@@ -426,6 +444,7 @@ fn launch(
                 },
             );
     }
+    if skipped { command.arg("--skip-auto-update"); }
     if ready_file {
         command.arg("--managed-updater").arg("--ready").arg(&ready);
     }
@@ -585,6 +604,7 @@ mod tests {
                 &candidate.executable,
                 None,
                 true,
+                false,
                 Duration::from_secs(5),
             )?);
             Ok(())

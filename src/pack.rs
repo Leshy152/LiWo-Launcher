@@ -53,12 +53,14 @@ pub fn validate(r: &Value) -> Result<()> {
     );
     Ok(())
 }
+pub const MIN_PACK: [u32; 3] = [1, 3, 6];
+
 pub fn trusted(r: &Value) -> Result<()> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     use ed25519_dalek::{Signature, VerifyingKey};
     validate(r)?;
     let ver = r["version"].as_str().context("Версия")?;
-    ensure!(version(ver)? >= [1,3,6] && r["url"] == format!("{PUBLIC}client-v{ver}/states-client.zip"), "Устаревшая сборка или неверный адрес");
+    ensure!(version(ver)? >= MIN_PACK && r["url"] == format!("{PUBLIC}client-v{ver}/states-client.zip"), "Устаревшая сборка или неверный адрес");
     let pinned: Value = serde_json::from_str(include_str!("../assets/pack-136.json"))?;
     let mut body = r.clone();
     let supplied = body.as_object_mut().context("Манифест")?.remove("signature");
