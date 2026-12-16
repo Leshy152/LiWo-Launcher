@@ -98,9 +98,15 @@ fn accept_using(root: &Path, offer: &Value, validate: impl Fn(Value) -> Result<V
     Ok(())
 }
 pub fn published() -> Result<(Value,Value)> {
-    json_with_timeout(client()?.get("https://glg-studio.com/liwo-status.php?releases=1"),6)
-        .and_then(validate_publication)
-        .or_else(|_|json_url("https://raw.githubusercontent.com/Leshy152/States-Server-minecraft-Public/main/mirror/published.json").and_then(validate_publication))
+    let http = client()?;
+    let fetch = |url: &str, seconds| {
+        json_with_timeout(http.get(url).header("Cache-Control", "no-cache"), seconds)
+            .and_then(validate_publication)
+    };
+    let primary = "https://glg-studio.com/liwo-status.php?releases=1";
+    fetch(primary, 8)
+        .or_else(|_| fetch("https://raw.githubusercontent.com/Leshy152/States-Server-minecraft-Public/main/mirror/published.json", 8))
+        .or_else(|_| fetch(primary, 18))
 }
 pub fn validate_publication(mut v:Value) -> Result<(Value,Value)> {
     let launcher=verify(v["launcher"].take())?;

@@ -56,6 +56,7 @@ enum Confirm {
     Reset,
     ReinstallLauncher,
     Import,
+    UpdatePack,
     StopGame,
     MoveInstallation,
     Uninstall,
@@ -141,7 +142,7 @@ pub struct LiWo {
     active: bool,
     checking: bool,
     patch_check: bool,
-    auto_pack: bool,
+    installing_update: bool,
     patch: Option<Value>,
     check_result: String,
     patch_result: String,
@@ -445,7 +446,8 @@ impl LiWo {
         history["launcher"]["1.4.36"] = json!({"notes":"Доработаны зимний баннер, заголовок Windows, команды и ползунки. У гирлянды шесть режимов. Снижена нагрузка от перерисовки и обращения к диску."});
         history["launcher"]["1.4.37"] = json!({"notes":"Исправлена подготовка пути к NeoForge. Известная конфликтующая версия MoreCulling отключается до запуска и не возвращается при восстановлении сборки. В диагностике указывается причина сбоя."});
         history["launcher"]["1.4.38"] = json!({"notes":"Режим гирлянды выбирается в выпадающем списке. В режиме «По очереди» соседние лампы плавно меняются яркостью. В настройках снега и гирлянды виден ползунок интенсивности."});
-        if MSIX_BUILD {history["launcher"]["1.4.65"]=json!({"notes":"LiWo проверяет сборку и открывает официальный Minecraft Launcher. При первом запуске создайте установку LiWo по инструкции на главной."});} else {history["launcher"]["1.4.65"]=json!({"notes":"Исправлены уязвимости в библиотеках работы с ZIP и проверки подписей. Обновлятор Windows отклоняет более старые версии и подмену файла уже принятой версии."});}
+        history["launcher"]["1.4.66"]=json!({"notes":"LiWo автоматически проверяет обновления при открытии и каждые 5 минут. Новая сборка устанавливается прямо в лаунчере после выхода из игры."});
+        if MSIX_BUILD {history["launcher"]["1.4.65"]=json!({"notes":"LiWo проверяет сборку и открывает официальный Minecraft Launcher. При первом запуске создайте установку LiWo по инструкции на главной."});}
         history["launcher"]["1.4.64"]=json!({"notes":"Проверка цифровой подписи сборки и модов перед запуском. Если добавлен сторонний JAR, перенесите его из папки mods."});
         history["launcher"]["1.4.63"]=json!({"notes":"Единый интерфейс для Windows, Linux и macOS. В Windows сохранено обновление через LiWoUpdater."});
         history["launcher"]["1.4.39"] = json!({"notes":"Значки окна и ярлыки Windows следуют за оформлением. 1 марта лаунчер возвращается в современную тему и перезапускается после текущих операций. Салют запускается в новогоднюю ночь и при первом открытии 1 января."});
@@ -515,7 +517,7 @@ impl LiWo {
             active: false,
             checking: false,
             patch_check: false,
-            auto_pack: true,
+            installing_update: false,
             patch: None,
             check_result: if managed_update {"Ожидание публикации".into()} else {"Проверяю выпуск сборки…".into()},
             patch_result: if cfg!(feature="cross-preview") {"Предварительная версия".into()}else if cfg!(unix) {"Лаунчер обновляется вручную".into()}else if MSIX_BUILD {
@@ -531,7 +533,7 @@ impl LiWo {
             group: 0,
             selected: String::new(),
             next_status: now,
-            next_patch: now,
+            next_patch: if MSIX_BUILD { now + Duration::from_secs(300) } else { now },
             last_signal: None,
             next_streams: now,
             next_icons: now,
@@ -568,7 +570,7 @@ impl LiWo {
             import_shaders: true,
             update_staging: false,
             patch_ready: false,
-            auto_paused: false,
+            auto_paused: managed_update && std::env::args_os().any(|a| a == "--skip-auto-update"),
             stop_game: None,
             game_started: false,
             remove_personal:false,
@@ -576,7 +578,7 @@ impl LiWo {
         };
         app.icons(ctx);
         app.refresh_remembered();
-        if !cfg!(feature="preview-capture") && (!managed_update || MSIX_BUILD) { app.check_pack(ctx); }
+        if !cfg!(feature="preview-capture") && MSIX_BUILD { app.check_pack(ctx); }
         app
     }
     fn remember_release(&mut self, r: &Value) {
@@ -647,8 +649,8 @@ impl LiWo {
         if self.checking || self.patch_check || MSIX_BUILD {return;}
         self.checking=true;
         self.patch_check=true;
-        self.next_patch=Instant::now()+Duration::from_secs(60);
-        self.patch_result="Проверяю опубликованный выпуск…".into();
+        self.next_patch=Instant::now()+Duration::from_secs(300);
+        self.patch_result="Проверяю лаунчер и сборку…".into();
         self.check_result=self.patch_result.clone();
         let (root,tx,ctx)=(self.root.clone(),self.tx.clone(),ctx.clone());
         std::thread::spawn(move||{
@@ -662,17 +664,13 @@ impl LiWo {
         });
     }
     fn on_status(&mut self,s:Status,ctx:&Context) {
-        if self.managed_update && !MSIX_BUILD {
+        // Status is only a wake-up signal. It must never replace a signed offer.
+        if self.managed_update && !MSIX_BUILD && !self.checking && !self.patch_check {
             if let Some((l,p))=&s.published {
                 let newer=version(l).ok()>version(VERSION).ok() || version(p).ok()>version(version_of(self.release.as_ref())).ok();
-                if newer && !self.checking && !self.patch_check && (s.published!=self.last_signal || (self.next_patch<=Instant::now() && self.next.is_none())) {
+                if newer && s.published!=self.last_signal {
                     self.last_signal=s.published.clone();
                     self.publication_check(ctx);
-                } else if !newer && !self.checking && !self.patch_check {
-                    self.patch_result="Установлена актуальная версия".into();
-                    self.check_result=self.patch_result.clone();
-                    self.next=self.release.clone();
-                    self.patch=None;
                 }
             }
         }
@@ -680,9 +678,14 @@ impl LiWo {
     }
     fn timers(&mut self, ctx: &Context) {
         let now = Instant::now();
-        if !self.managed_update && now >= self.next_patch {
-            self.next_patch=now+Duration::from_secs(3600);
-            self.check_launcher(ctx);
+        if now >= self.next_patch && !self.checking && !self.patch_check {
+            self.next_patch=now+Duration::from_secs(300);
+            if self.managed_update && !MSIX_BUILD {
+                self.publication_check(ctx);
+            } else {
+                self.check_pack(ctx);
+                self.check_launcher(ctx);
+            }
         }
         if now >= self.next_status {
             self.next_status = now + Duration::from_secs(12);
@@ -755,6 +758,15 @@ impl LiWo {
                             self.auto_paused = true;
                         }
                     }
+                    if self.installing_update {
+                        self.installing_update = false;
+                        if result.is_err() {
+                            self.auto_paused = true;
+                            self.check_result = "Обновление не завершено. Нажмите «Обновить», чтобы повторить.".into();
+                        } else {
+                            self.check_result = "Сборка обновлена".into();
+                        }
+                    }
                     self.progress = 0.;
                     let previous = version_of(self.release.as_ref()).to_owned();
                     self.release = pack::current(&self.root).map(|r| r["release"].clone());
@@ -782,12 +794,12 @@ impl LiWo {
                                 "Установлена актуальная версия"
                             }
                             .into();
-                            self.maybe_auto_update(ctx);
                         }
                         Err(e) => {
                             self.check_result =
                                 "Не удалось проверить сборку. Проверку можно повторить.".into();
-                            if !self.managed_update { self.footer = self.check_result.clone(); }
+                            self.next_patch=Instant::now()+Duration::from_secs(60);
+                            if !self.active { self.footer = self.check_result.clone(); }
                             let _ = write(&self.root.join("liwo-pack-check.log"), e.as_bytes());
                         }
                     }
@@ -804,12 +816,11 @@ impl LiWo {
                                 self.footer = self.patch_result.clone();
                             }
                             self.patch = Some(m);
-                            self.maybe_auto_update(ctx);
                         }
                         Ok(None) => { self.patch = None; self.patch_result = "Установлена актуальная версия".into(); },
                         Err(e) => {
                             self.patch_result = "Канал обновлений недоступен".into();
-                            if self.managed_update { self.next=None; }
+                            self.next_patch=Instant::now()+Duration::from_secs(60);
                             let _ = write(&self.root.join("liwo-update-error.log"), e.as_bytes());
                         }
                     }
@@ -871,25 +882,44 @@ impl LiWo {
         self.patch.is_some() || (self.release.is_some() && self.can_install())
     }
     fn maybe_auto_update(&mut self, ctx: &Context) {
-        if !MSIX_BUILD && !self.managed_update
-            && !self.active
-            && self.seasonal_restart.is_none()
-            && !self.auto_paused
-            && self.confirm.is_none()
-            && self.password.is_empty()
-            && !ctx.wants_keyboard_input()
-            && !self.patch_ready
-            && (self.patch.is_some()
-                || (self.auto_pack && self.release.is_some() && self.can_install()))
-        {
+        if MSIX_BUILD || self.active || self.game_started || self.restarting || self.auto_paused
+            || self.checking || self.patch_check || self.confirm.is_some()
+            || self.seasonal_restart.is_some() || self.patch_ready {
+            return;
+        }
+        if self.managed_update && self.can_install() {
+            self.install(ctx, self.next.clone().unwrap(), None, false);
+        } else if self.patch.is_some() {
+            if !self.managed_update || std::env::var_os("LIWO_UPDATE_RETRY_GUARD").as_deref() != Some(std::ffi::OsStr::new(VERSION)) {
+                self.start_update(ctx);
+            }
+        } else if self.release.is_some() && self.can_install() {
             self.start_update(ctx);
         }
     }
     fn start_update(&mut self, ctx: &Context) {
-        if self.active {
+        if self.active || self.game_started || self.restarting || self.confirm.is_some() {
             return;
         }
         self.auto_paused = false;
+        if self.managed_update && !MSIX_BUILD {
+            if self.can_install() {
+                self.install(ctx, self.next.clone().unwrap(), None, false);
+            } else if self.patch_ready {
+                self.open_updater(ctx);
+            } else if let Some(manifest) = self.patch.clone() {
+                #[cfg(windows)] {
+                    self.update_staging = true;
+                    self.job(ctx, "Скачиваю обновление лаунчера", move |root, progress| {
+                        liwo::bootstrap::prefetch(&root, &manifest, progress)
+                    });
+                }
+                #[cfg(unix)] let _ = manifest;
+            } else {
+                self.publication_check(ctx);
+            }
+            return;
+        }
         if self.patch_ready {
             self.restart_from(ctx, std::env::current_exe());
         } else if let Some(manifest) = self.patch.clone() {
@@ -900,7 +930,6 @@ impl LiWo {
                 move |root, progress| updater::stage(&root, &manifest, progress),
             );
         } else if self.can_install() {
-            self.auto_pack = false;
             self.install(ctx, self.next.clone().unwrap(), None, false);
         }
     }
@@ -918,7 +947,7 @@ impl LiWo {
         let through_updater = updater.is_some();
         match updater.map_or(path, Ok).and_then(|path| {
             let mut child = Command::new(path);
-            if through_updater {child.arg("--check-published");}
+            if through_updater {child.arg("--check-published").env("LIWO_UPDATE_RETRY_GUARD", VERSION);}
             if !through_updater || !crate::paths::uses_managed_location() {
                 child.arg("--profile").arg(&self.root);
             }
@@ -1016,6 +1045,8 @@ impl LiWo {
         }
         let limit = self.prefs.download_mbps;
         let first = self.release.is_none();
+        self.installing_update = true;
+        self.check_result = "Устанавливаю сборку…".into();
         self.job(
             ctx,
             "Подготавливаю сборку",
@@ -1037,7 +1068,16 @@ impl LiWo {
             },
         );
     }
+    fn outdated_pack(&self) -> bool {
+        self.release.as_ref().is_some_and(|r| {
+            version(version_of(Some(r))).is_ok_and(|v| v < pack::MIN_PACK)
+        })
+    }
     fn start(&mut self, ctx: &Context) {
+        if self.outdated_pack() {
+            self.confirm = Some(Confirm::UpdatePack);
+            return;
+        }
         if MSIX_BUILD && self.can_install() {
             if let Some(manifest) = self.next.clone() {
                 self.install(ctx, manifest, None, false);
@@ -1053,7 +1093,7 @@ impl LiWo {
             });
             return;
         }
-        if !self.managed_update && self.has_update() {
+        if !MSIX_BUILD && self.has_update() {
             self.start_update(ctx);
             return;
         }
@@ -1166,14 +1206,18 @@ impl LiWo {
             .rect
     }
     fn update_button(&mut self, ui: &mut Ui) {
-        let enabled = !self.active && !self.game_started && !self.restarting && self.confirm.is_none();
+        let enabled = !self.active && !self.game_started && !self.restarting && self.confirm.is_none() && (!self.checking || self.has_update());
         let button = egui::Button::new(RichText::new("Обновить").strong().color(BG)).fill(ACCENT);
-        if ui.add_enabled(enabled, button).on_hover_text("Закрыть LiWo и открыть LiWoUpdater").clicked() {
-            if let Some(path) = crate::paths::updater_exe().filter(|p| p.is_file()) {
-                self.restart_from(ui.ctx(), Ok(path));
-            } else {
-                self.footer = "LiWoUpdater.exe не найден. Скачайте его с glg-studio.com/launcher".into();
-            }
+        if ui.add_enabled(enabled, button).on_hover_text("Скачать и установить обновления").clicked() {
+            self.start_update(ui.ctx());
+        }
+    }
+    fn open_updater(&mut self, ctx: &Context) {
+        if let Some(path) = crate::paths::updater_exe().filter(|p| p.is_file()) {
+            self.restart_from(ctx, Ok(path));
+        } else {
+            self.auto_paused = true;
+            self.footer = "LiWoUpdater.exe не найден. Скачайте его с glg-studio.com/launcher".into();
         }
     }
     fn footer(&mut self, ctx: &Context) {
@@ -1210,7 +1254,7 @@ impl LiWo {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new(format!("LiWo {VERSION}")).color(MUTED));
                         if self.active
-                            && self.footer.starts_with("Скачиваю")
+                            && (self.installing_update || self.footer.starts_with("Скачиваю"))
                             && ui.button("Отменить загрузку").clicked()
                         {
                             self.auto_paused = true;
@@ -2272,6 +2316,7 @@ impl LiWo {
             Confirm::ReinstallLauncher=>("Переустановить лаунчер?","LiWo подготовит чистую копию приложения и перезапустится. Сборка, миры и настройки сохранятся.","Переустановить"),
             Confirm::Reset=>("Восстановить заводские настройки?","Будут сброшены настройки LiWo, включая тему, эффекты, память и уведомления. Резервная копия прежних настроек останется в settings-backups. Миры, сборка и сохранённые пароли сохранятся.","Сбросить настройки"),
             Confirm::Import=>("Импорт настроек и шейдеров","Выбери папку другого профиля Minecraft.","Импортировать"),
+            Confirm::UpdatePack=>("Доступна новая версия сборки", "Для запуска Minecraft нужно обновить сборку. Обновить сейчас?", "Обновить сейчас"),
             Confirm::StopGame=>("Принудительно остановить Minecraft?","Несохранённый прогресс игры может потеряться.","Остановить Minecraft"),
             Confirm::MoveInstallation=>("Сменить папку сборки?","LiWo скопирует сборку, миры и настройки в выбранную папку, затем откроет её. Исходная папка останется резервной копией.","Скопировать и переключить"),
         };
@@ -2279,6 +2324,14 @@ impl LiWo {
             ui.set_width(470.);
             ui.label(heading(title, 23.));
             ui.label(message);
+            if matches!(confirm, Confirm::UpdatePack) {
+                let [major, minor, patch] = pack::MIN_PACK;
+                ui.label(format!("Установлена {} · Требуется {major}.{minor}.{patch} или новее", version_of(self.release.as_ref())));
+                if self.managed_update && !MSIX_BUILD {
+                    ui.small("LiWo закроется и откроет LiWoUpdater.");
+                }
+                ui.add_space(10.);
+            }
             if matches!(confirm,Confirm::EnableReports|Confirm::SendReport){
                 ui.separator();
                 ui.label(liwo::telemetry::PRIVACY);
@@ -2354,8 +2407,8 @@ impl LiWo {
             }
             ui.horizontal(|ui| {
                 let experimental = matches!(confirm, Confirm::FastModels | Confirm::Performance | Confirm::Optimize | Confirm::SendReport | Confirm::EnableReports);
-                if ui.button(if matches!(confirm,Confirm::SendReport){"Не отправлять"}else if experimental { "Отмена" } else { "Назад" }).clicked()
-                    || (experimental && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+                if ui.button(if matches!(confirm,Confirm::UpdatePack){"Позже"}else if matches!(confirm,Confirm::SendReport){"Не отправлять"}else if experimental { "Отмена" } else { "Назад" }).clicked()
+                    || ((experimental || matches!(confirm,Confirm::UpdatePack)) && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                     self.confirm = None;self.payload=None;self.consent=false;
                     return;
                 }
@@ -2381,6 +2434,15 @@ impl LiWo {
                 if ui.add_enabled(enabled, button).clicked() {
                     self.confirm = None;
                     match confirm {
+                        Confirm::UpdatePack => {
+                            if self.managed_update && !MSIX_BUILD {
+                                self.start_update(ctx);
+                            } else if let Some(pack) = self.next.clone().filter(|p| pack::trusted(p).is_ok()) {
+                                self.install(ctx, pack, None, false);
+                            } else {
+                                self.check_pack(ctx);
+                            }
+                        }
                         Confirm::EnableReports=>{self.prefs.anonymous_diagnostics=true;self.save_prefs();},
                         Confirm::SendReport=>if let Some(body)=self.payload.take(){
                             let tx=self.tx.clone();let ctx=ctx.clone();self.sending=true;self.footer="Отправляю отчёт…".into();
@@ -2578,7 +2640,8 @@ impl eframe::App for LiWo {
                 && !show_salute
                 && self.password.is_empty()
             {
-                self.restart_from(ctx, std::env::current_exe());
+                if self.managed_update { self.open_updater(ctx); }
+                else { self.restart_from(ctx, std::env::current_exe()); }
             }
         }
         if ctx.input(|i| i.viewport().close_requested()) && self.active {
@@ -2682,6 +2745,100 @@ mod tests {
         assert!(app.has_update() && !app.checking && !app.patch_check);
     }
     #[test]
+    fn old_pack_prompts_before_login() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = LiWo::new(&cc,temp.path().into(),None,Settings::default(),false,false,true);
+        for version in ["1.3.6", "1.3.10", "bad"] {
+            app.release = Some(json!({"version":version}));
+            assert!(!app.outdated_pack());
+        }
+        app.release = Some(json!({"version":"1.3.5"}));
+        app.next = None;
+        app.start(&ctx);
+        assert!(matches!(app.confirm, Some(Confirm::UpdatePack)));
+        assert!(!app.active && app.payload.is_none() && !app.restarting);
+        let _ = ctx.run(Default::default(), |ctx| app.confirmation(ctx));
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {key:egui::Key::Escape, physical_key:None, pressed:true, repeat:false, modifiers:Default::default()});
+        let _ = ctx.run(input, |ctx| app.confirmation(ctx));
+        assert!(app.confirm.is_none() && !app.active && !app.restarting);
+    }
+    #[test]
+    fn managed_pack_waits_for_game_and_both_checks() {
+        if MSIX_BUILD { return; }
+        let temp=tempfile::tempdir().unwrap();
+        let ctx=Context::default();
+        let cc=eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app=LiWo::new(&cc,temp.path().into(),None,Settings::default(),false,false,true);
+        app.release=Some(json!({"version":"1.3.11"}));
+        app.next=Some(json!({"version":"1.3.13"}));
+        app.patch_check=true;
+        app.maybe_auto_update(&ctx);
+        assert!(!app.active);
+        app.patch_check=false;
+        app.game_started=true;
+        app.maybe_auto_update(&ctx);
+        assert!(!app.active);
+        app.game_started=false;
+        app.auto_paused=true;
+        app.maybe_auto_update(&ctx);
+        assert!(!app.active);
+        app.auto_paused=false;
+        app.maybe_auto_update(&ctx);
+        assert!(app.active && app.installing_update && !app.restarting);
+        for _ in 0..200 {
+            app.handle(&ctx);
+            if !app.active {break;}
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.auto_paused && !app.active && app.can_install());
+        app.maybe_auto_update(&ctx);
+        assert!(!app.active);
+    }
+
+    #[test]
+    fn managed_pack_skips_intermediate_release() {
+        let Some(dir)=std::env::var_os("LIWO_TEST_PACK_PAIR") else {return;};
+        let dir=PathBuf::from(dir);
+        let temp=tempfile::tempdir().unwrap();
+        let downloads=temp.path().join("downloads");
+        std::fs::create_dir(&downloads).unwrap();
+        let cache=|folder:&str| {
+            let base=dir.join(folder);
+            let manifest=liwo::common::read(&base.join("ready/states-update.json")).unwrap();
+            pack::trusted(&manifest).unwrap();
+            for entry in std::fs::read_dir(base.join("cache")).unwrap() {
+                let f=entry.unwrap();
+                std::fs::copy(f.path(),downloads.join(format!("modrinth-{}",f.file_name().to_string_lossy()))).unwrap();
+            }
+            std::fs::copy(base.join("ready/states-client.zip"),downloads.join(format!("{}.zip",manifest["sha256"].as_str().unwrap()))).unwrap();
+            manifest
+        };
+        let old=cache("menu1311");
+        let new=cache("voice1313");
+        assert_ne!(old["sha256"],new["delta"]["from"]);
+        pack::install(temp.path(),&old,None,true,0.,&mut |_,_|Ok(())).unwrap();
+        let ctx=Context::default();
+        let cc=eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app=LiWo::new(&cc,temp.path().into(),None,Settings::default(),false,false,true);
+        app.tx.send(Event::Pack(Ok(new.clone()))).unwrap();
+        app.handle(&ctx);
+        assert!(app.can_install());
+        app.start_update(&ctx);
+        assert!(app.active && !app.restarting);
+        let deadline=Instant::now()+Duration::from_secs(300);
+        while app.active && Instant::now()<deadline {
+            app.handle(&ctx);
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(app.release.as_ref(),Some(&new),"{}",app.footer);
+        assert!(!app.can_install() && !app.active);
+        liwo::mod_signatures::catalog(&new).unwrap().check_launch(temp.path(),false).unwrap();
+    }
+
+    #[test]
     fn managed_update_notice() {
         let temp = tempfile::tempdir().unwrap();
         let ctx = Context::default();
@@ -2721,6 +2878,8 @@ mod tests {
         assert_eq!(crate::paths::updater_exe(),Some(PathBuf::from(probe)));
         app.active=false;
         app.game_started=false;
+        app.next=app.release.clone();
+        app.patch_ready=true;
         let mut frame=|events|ctx.run(egui::RawInput{events,..Default::default()},|ctx|app.footer(ctx));
         let _=frame(vec![]);
         let click=|pressed|vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:egui::Modifiers::NONE}];
